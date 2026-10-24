@@ -334,6 +334,67 @@ namespace ModManager.ViewModels
             OnPropertyChanged(nameof(VisibleCharacterCount));
         }
 
+        // =========================================================
+        // Drag reorder
+        // =========================================================
+
+        /// <summary>
+        /// 把角色移动到可见列表的指定插入位置（视图按可见索引计算，
+        /// 这里映射回源集合 Characters 移动，并同步顺序到 CharacterInfo.json）。
+        /// </summary>
+        public void MoveCharacterToVisibleIndex(Character? character, int visibleIndex)
+        {
+            if (character == null || character.IsAddPlaceholder || SelectedGame == null) return;
+
+            int index = Math.Max(0, Math.Min(visibleIndex, VisibleCharacters.Count));
+            var target = index < VisibleCharacters.Count ? VisibleCharacters[index] : null;
+
+            int oldIndex = Characters.IndexOf(character);
+            if (oldIndex < 0) return;
+
+            // 目标为空或占位项时，插到占位项之前（占位项始终排在最后）
+            int targetIndex = target == null || target.IsAddPlaceholder
+                ? Characters.IndexOf(_addPlaceholder)
+                : Characters.IndexOf(target);
+            if (targetIndex < 0) targetIndex = Characters.Count;
+            if (targetIndex > oldIndex) targetIndex--; // 先移除后插入的位移补偿
+            if (targetIndex == oldIndex) return;
+
+            Characters.Move(oldIndex, targetIndex);
+            SelectedCharacter = character;
+            RefreshCharactersView();
+            PersistCharacterOrder();
+        }
+
+        /// <summary>把当前顺序写回 CharacterInfo.json（角色顺序的唯一持久化来源）。</summary>
+        private void PersistCharacterOrder()
+        {
+            if (SelectedGame == null) return;
+            var infos = Characters
+                .Where(item => !item.IsAddPlaceholder)
+                .Select(item => new CharacterInfo { Id = item.Id, Name = item.Name });
+            _characterService.SaveInfoFile(SelectedGame, infos, showError: false);
+            SaveCurrentGameState();
+        }
+
+        /// <summary>把 Mod 移动到列表的指定插入位置（index 为插入索引），并持久化。</summary>
+        public void MoveMod(Mod? mod, int index)
+        {
+            var mods = SelectedCharacter?.Mods;
+            if (mods == null || mod == null) return;
+
+            int oldIndex = mods.IndexOf(mod);
+            if (oldIndex < 0) return;
+
+            int newIndex = index > oldIndex ? index - 1 : index; // 先移除后插入的位移补偿
+            newIndex = Math.Max(0, Math.Min(newIndex, mods.Count - 1));
+            if (newIndex == oldIndex) return;
+
+            mods.Move(oldIndex, newIndex);
+            SelectedMod = mod;
+            SaveCurrentGameState();
+        }
+
         public bool CanSyncCharacterInfo => SelectedGame != null
             && !_isSyncingCharacterInfo
             && _characterInfoSyncService.Supports(SelectedGame);
@@ -476,7 +537,7 @@ namespace ModManager.ViewModels
             else Games.Add(game);
 
             SelectedGame = game;
-            SaveState();
+            SaveAllGamesState();
             if (!string.IsNullOrWhiteSpace(game.ModsRootPath) && Directory.Exists(game.ModsRootPath))
                 LoadFromModsRoot(game.ModsRootPath);
         }
@@ -580,7 +641,7 @@ namespace ModManager.ViewModels
                 if (!string.IsNullOrWhiteSpace(game.ModsRootPath) && Directory.Exists(game.ModsRootPath))
                     LoadFromModsRoot(game.ModsRootPath);
             }
-            SaveState();
+            SaveAllGamesState();
         }
 
         public void DeleteGame(Game game)
@@ -618,7 +679,7 @@ namespace ModManager.ViewModels
             {
                 _ignoreAddGamePlaceholderSelection = false;
             }
-            SaveState();
+            SaveAllGamesState();
         }
 
         // =========================================================
@@ -650,6 +711,8 @@ namespace ModManager.ViewModels
             var infos = _characterService.ReadInfoFile(game);
             var characters = new List<Character>();
             var infoChanged = false;
+            // 一次枚举头像目录建索引，避免逐角色重复探测/枚举
+            var iconIndex = new CharacterService.IconIndex(_characterService.GetIconDirectory(game));
 
             foreach (var info in infos)
             {
@@ -660,7 +723,7 @@ namespace ModManager.ViewModels
                 var character = saved ?? new Character { Id = info.Id, Name = info.Name };
                 character.GameId = game.Id;
                 character.Name = info.Name;
-                character.IconPath = _characterService.FindIcon(game, character.Name);
+                character.IconPath = _characterService.FindIcon(game, character.Name, iconIndex);
                 characters.Add(character);
             }
 
@@ -669,7 +732,7 @@ namespace ModManager.ViewModels
             {
                 if (characters.Any(character => string.Equals(character.Name, saved.Name, StringComparison.OrdinalIgnoreCase))) continue;
                 saved.GameId = game.Id;
-                saved.IconPath = _characterService.FindIcon(game, saved.Name);
+                saved.IconPath = _characterService.FindIcon(game, saved.Name, iconIndex);
                 characters.Add(saved);
                 infos.Add(new CharacterInfo { Id = saved.Id, Name = saved.Name });
                 infoChanged = true;
@@ -725,7 +788,7 @@ namespace ModManager.ViewModels
             SaveCurrentCharactersToCache();
             RefreshCharactersView();
             SelectedCharacter = character;
-            SaveState();
+            SaveCurrentGameState();
         }
 
         public void ChangeCharacterIcon(Character character)
@@ -743,7 +806,7 @@ namespace ModManager.ViewModels
             try
             {
                 character.IconPath = _characterService.SetIconFromFile(SelectedGame, character, dialog.FileName);
-                SaveState();
+                SaveCurrentGameState();
             }
             catch (Exception ex)
             {
@@ -835,7 +898,7 @@ namespace ModManager.ViewModels
                 character.IconPath = newIcon;
                 SaveCurrentCharactersToCache();
                 RefreshCharactersView();
-                SaveState();
+                SaveCurrentGameState();
             }
             catch (Exception ex)
             {
@@ -871,7 +934,7 @@ namespace ModManager.ViewModels
             }
 
             RefreshCharactersView();
-            SaveState();
+            SaveCurrentGameState();
         }
 
         /// <summary>角色目录改名后，同步其 Mod、INI、预览图与 Persist 状态中的路径。</summary>
@@ -942,6 +1005,7 @@ namespace ModManager.ViewModels
                 var addedCount = 0;
 
                 var iconDirectory = _characterService.GetIconDirectory(game);
+                var iconIndex = new CharacterService.IconIndex(iconDirectory);
                 var avatarFailureCount = 0;
                 foreach (var remoteCharacter in remoteCharacters)
                 {
@@ -952,7 +1016,7 @@ namespace ModManager.ViewModels
                     }
                     else if (!existingNames.Add(remoteCharacter.Name))
                     {
-                        if (_characterService.FindIcon(game, remoteCharacter.Name) != null) continue;
+                        if (_characterService.FindIcon(game, remoteCharacter.Name, iconIndex) != null) continue;
                     }
 
                     if (!string.IsNullOrWhiteSpace(remoteCharacter.ImageUrl))
@@ -982,7 +1046,7 @@ namespace ModManager.ViewModels
                 if (ReferenceEquals(SelectedGame, game))
                 {
                     LoadCharactersForGame(game);
-                    SaveState();
+                    SaveCurrentGameState();
                 }
 
                 _dialogs.ShowInformation(
@@ -1052,7 +1116,7 @@ namespace ModManager.ViewModels
 
             SelectedCharacter ??= Characters.FirstOrDefault();
             SelectedMod = SelectedCharacter?.Mods.FirstOrDefault(m => m.Enabled) ?? SelectedCharacter?.Mods.FirstOrDefault();
-            SaveState();
+            SaveCurrentGameState();
             RefreshCharactersView();
         }
 
@@ -1085,7 +1149,7 @@ namespace ModManager.ViewModels
                 }
 
                 _modService.ToggleEnabled(mod);
-                SaveState();
+                SaveCurrentGameState();
             }
             catch (Exception ex)
             {
@@ -1126,7 +1190,7 @@ namespace ModManager.ViewModels
                 _gimiPersistService.MovePersistState(SelectedGame!, oldPath!, newPath);
                 _sourcesByModPath.Remove(oldPath!);
                 _sourcesByModPath[newPath] = mod.Source;
-                SaveState();
+                SaveCurrentGameState();
             }
             catch (Exception ex)
             {
@@ -1153,7 +1217,7 @@ namespace ModManager.ViewModels
                 _sourcesByModPath.Remove(mod.FilePath);
                 character.Mods.Remove(mod);
                 SelectedMod = character.Mods.FirstOrDefault(m => m.Enabled) ?? character.Mods.FirstOrDefault();
-                SaveState();
+                SaveCurrentGameState();
             }
             catch (Exception ex)
             {
@@ -1173,7 +1237,7 @@ namespace ModManager.ViewModels
                 ApplySavedSource(mod);
                 target.Mods.Add(mod);
             }
-            SaveState();
+            SaveCurrentGameState();
 
             if (issues.Count > 0)
                 _dialogs.ShowWarning(string.Join("\n\n", issues), "导入 Mod");
@@ -1195,7 +1259,7 @@ namespace ModManager.ViewModels
         {
             if (mod == null || string.IsNullOrWhiteSpace(mod.FilePath)) return;
             _sourcesByModPath[mod.FilePath] = mod.Source;
-            SaveState();
+            SaveCurrentGameState();
         }
 
         private void ApplySavedSource(Mod mod)
@@ -1251,7 +1315,7 @@ namespace ModManager.ViewModels
             }
 
             mod.CurrentPreviewIndex = mod.PreviewPaths.Count - 1;
-            SaveState();
+            SaveCurrentGameState();
         }
 
         private void AddPreviewFromClipboard()
@@ -1285,7 +1349,7 @@ namespace ModManager.ViewModels
             }
             mod.PreviewPaths.Add(newPath);
             mod.CurrentPreviewIndex = mod.PreviewPaths.Count - 1;
-            SaveState();
+            SaveCurrentGameState();
         }
 
         private void DeletePreview()
@@ -1303,7 +1367,7 @@ namespace ModManager.ViewModels
                 if (index >= 0 && index < mod.PreviewPaths.Count) mod.PreviewPaths.RemoveAt(index);
                 mod.CurrentPreviewIndex = Math.Min(mod.CurrentPreviewIndex, mod.PreviewPaths.Count - 1);
             }
-            SaveState();
+            SaveCurrentGameState();
         }
 
         private void PrevPreview()
@@ -1332,7 +1396,7 @@ namespace ModManager.ViewModels
 
             try
             {
-                if (_iniService.Populate(mod, _previewService.GetModFolder(mod))) SaveState();
+                if (_iniService.Populate(mod, _previewService.GetModFolder(mod))) SaveCurrentGameState();
             }
             catch (Exception ex)
             {
@@ -1389,7 +1453,8 @@ namespace ModManager.ViewModels
             SelectedGame = Games.FirstOrDefault();
         }
 
-        public void SaveState()
+        /// <summary>全量保存：重写所有游戏的配置与角色状态（游戏级变更时使用）。</summary>
+        public void SaveAllGamesState()
         {
             try
             {
@@ -1406,6 +1471,28 @@ namespace ModManager.ViewModels
             catch (Exception ex)
             {
                 Debug.WriteLine($"[State] Save failed: {ex}");
+            }
+        }
+
+        /// <summary>
+        /// 高频路径的轻量保存：只写当前游戏的配置与角色状态。
+        /// 角色和 Mod 的所有变更都发生在当前游戏上，其余游戏的缓存未被触碰，无需重复落盘。
+        /// </summary>
+        public void SaveCurrentGameState()
+        {
+            try
+            {
+                SaveCurrentCharactersToCache();
+                if (SelectedGame == null || SelectedGame.IsAddGamePlaceholder) return;
+                _gameService.SaveConfiguration(SelectedGame);
+                var characters = _charactersByGame.TryGetValue(StateStore.GetGameKey(SelectedGame), out var cached)
+                    ? cached
+                    : new List<Character>();
+                _stateStore.Save(SelectedGame, characters);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[State] Save current game failed: {ex}");
             }
         }
 

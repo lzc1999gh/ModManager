@@ -44,7 +44,10 @@
             <ListBox ItemsSource="{Binding SelectedCharacter.Mods}"
                      SelectedItem="{Binding SelectedMod}"
                      AllowDrop="True"
+                     PreviewMouseLeftButtonDown="ListBox_PreviewMouseLeftButtonDown"
+                     PreviewMouseMove="ListBox_PreviewMouseMove"
                      PreviewDragOver="ListBox_PreviewDragOver"
+                     PreviewDragLeave="ListBox_PreviewDragLeave"
                      Drop="ListBox_Drop"
                      Padding="8"
                      HorizontalContentAlignment="Stretch">

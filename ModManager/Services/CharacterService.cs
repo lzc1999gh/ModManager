@@ -89,8 +89,10 @@ namespace ModManager.Services
         }
 
         /// <summary>在头像目录中按名称查找头像（不限扩展名）。</summary>
-        public string? FindIcon(Game game, string characterName)
+        public string? FindIcon(Game game, string characterName, IconIndex? index = null)
         {
+            if (index != null) return index.Find(characterName);
+
             var iconDirectory = GetIconDirectory(game);
             if (string.IsNullOrWhiteSpace(iconDirectory) || !Directory.Exists(iconDirectory)) return null;
 
@@ -102,6 +104,32 @@ namespace ModManager.Services
             return Directory.EnumerateFiles(iconDirectory)
                 .FirstOrDefault(path => ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
                     && string.Equals(Path.GetFileNameWithoutExtension(path), characterName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// 头像目录的一次性索引：批量查找头像时先建索引再查，
+        /// 避免每个角色都重复 File.Exists 探测或整目录枚举。
+        /// </summary>
+        public sealed class IconIndex
+        {
+            private readonly Dictionary<string, string> _byName;
+
+            public IconIndex(string? iconDirectory)
+            {
+                _byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (string.IsNullOrWhiteSpace(iconDirectory) || !Directory.Exists(iconDirectory)) return;
+
+                foreach (var path in Directory.EnumerateFiles(iconDirectory))
+                {
+                    if (!ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)) continue;
+                    var name = Path.GetFileNameWithoutExtension(path);
+                    if (!_byName.ContainsKey(name)) _byName[name] = path;
+                }
+            }
+
+            public string? Find(string characterName) =>
+                string.IsNullOrWhiteSpace(characterName) ? null
+                    : _byName.TryGetValue(characterName, out var path) ? path : null;
         }
 
         /// <summary>用指定图片替换角色头像，并清理该角色的其它格式旧头像。</summary>

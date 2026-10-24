@@ -13,6 +13,15 @@ namespace ModManager.Services
         /// <summary>填充 Mod 的 INI 集合；没有找到 INI 时返回 false。</summary>
         public bool Populate(Mod mod, string? modFolder)
         {
+            // 幂等：同一 Mod 已在相同目录扫描过就直接返回，避免反复选中时重复枚举磁盘。
+            // Mod 对象在每次扫描 Mods 根目录时重建，天然失效；重命名/启停会改变路径从而触发重扫。
+            var folderKey = modFolder ?? string.Empty;
+            if (mod.IniScanCompleted &&
+                string.Equals(mod.IniScanFolder, folderKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return mod.IniFiles.Count > 0;
+            }
+
             mod.IniFiles.Clear();
             mod.ToggleIniFiles.Clear();
             mod.SelectedIniFile = null;
@@ -20,7 +29,12 @@ namespace ModManager.Services
             mod.IniContent = null;
 
             var iniPaths = FindIniFiles(mod, modFolder);
-            if (iniPaths.Count == 0) return false;
+            if (iniPaths.Count == 0)
+            {
+                mod.IniScanFolder = folderKey;
+                mod.IniScanCompleted = true;
+                return false;
+            }
 
             foreach (var iniPath in iniPaths)
             {
@@ -40,6 +54,8 @@ namespace ModManager.Services
             }
 
             mod.SelectedIniFile = mod.ToggleIniFiles.FirstOrDefault() ?? mod.IniFiles.FirstOrDefault();
+            mod.IniScanFolder = folderKey;
+            mod.IniScanCompleted = true;
             return true;
         }
 
@@ -56,7 +72,8 @@ namespace ModManager.Services
             if (string.IsNullOrWhiteSpace(modFolder) || !Directory.Exists(modFolder)) return new List<string>();
             try
             {
-                return Directory.EnumerateFiles(modFolder, "*", SearchOption.AllDirectories)
+                // 让文件系统按扩展名过滤，避免为找 INI 遍历整个 Mod 目录树的每一个文件
+                return Directory.EnumerateFiles(modFolder, "*.ini", SearchOption.AllDirectories)
                     .Where(path => string.Equals(Path.GetExtension(path), ".ini", StringComparison.OrdinalIgnoreCase))
                     // Mod 文件夹本身可能命名为 DISABLED_xxx，只忽略其内部被禁用的子目录
                     .Where(path => !Path.GetRelativePath(modFolder, path)

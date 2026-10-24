@@ -84,6 +84,12 @@ namespace ModManager.Models
         [JsonIgnore]
         public string? OriginalNameDuringEdit { get; set; }
 
+        // INI 扫描幂等标记：记录上次 Populate 的目录；null 表示尚未扫描过（不随 state.json 持久化）
+        [JsonIgnore]
+        public string? IniScanFolder { get; set; }
+        [JsonIgnore]
+        public bool IniScanCompleted { get; set; }
+
         private string? _iniFilePath;
         public string? IniFilePath
         {

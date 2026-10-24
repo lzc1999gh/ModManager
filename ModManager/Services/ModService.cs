@@ -26,14 +26,18 @@ namespace ModManager.Services
         public void ScanInto(string rootPath, IEnumerable<Character> characters, Action<Mod>? applySavedSource = null)
         {
             if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath)) return;
-            var characterList = characters.ToList();
+            // 名字 → 角色 的字典匹配，替代对每个角色目录的线性查找
+            var characterMap = new Dictionary<string, Character>(StringComparer.OrdinalIgnoreCase);
+            foreach (var character in characters)
+            {
+                if (!character.IsAddPlaceholder && !characterMap.ContainsKey(character.Name))
+                    characterMap[character.Name] = character;
+            }
 
             foreach (var characterDir in Directory.GetDirectories(rootPath))
             {
                 var folderName = Path.GetFileName(characterDir);
-                var character = characterList.FirstOrDefault(c =>
-                    string.Equals(c.Name, folderName, StringComparison.OrdinalIgnoreCase));
-                if (character == null) continue;
+                if (!characterMap.TryGetValue(folderName, out var character)) continue;
 
                 foreach (var modDir in Directory.GetDirectories(characterDir))
                 {

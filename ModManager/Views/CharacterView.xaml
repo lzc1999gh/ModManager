@@ -56,6 +56,12 @@
         <Border Grid.Row="1" Style="{StaticResource CardStyle}" ClipToBounds="True">
             <ListBox ItemsSource="{Binding VisibleCharacters}"
                      SelectedItem="{Binding SelectedCharacter}"
+                     AllowDrop="True"
+                     PreviewMouseLeftButtonDown="ListBox_PreviewMouseLeftButtonDown"
+                     PreviewMouseMove="ListBox_PreviewMouseMove"
+                     PreviewDragOver="ListBox_PreviewDragOver"
+                     PreviewDragLeave="ListBox_PreviewDragLeave"
+                     Drop="ListBox_Drop"
                      Padding="6"
                      HorizontalContentAlignment="Stretch"
                      ScrollViewer.CanContentScroll="False">
