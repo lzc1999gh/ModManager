@@ -87,7 +87,6 @@
                 <!-- 预览图 -->
                 <Image Source="{Binding SelectedMod.CurrentPreviewPath, Converter={StaticResource ImagePathToImageSource}}"
                        Stretch="Uniform"
-                       Margin="66,16"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center" />
 

@@ -76,7 +76,7 @@
 
                 <!-- 应用标识 -->
                 <Border Grid.Row="0" Margin="0,14,0,6" HorizontalAlignment="Center">
-                    <TextBlock Text="MOD"
+                    <TextBlock Text="游戏列表"
                                FontSize="11" FontWeight="Bold"
                                Foreground="{StaticResource ThemeFaintTextBrush}" />
                 </Border>
