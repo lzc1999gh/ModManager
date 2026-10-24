@@ -29,18 +29,13 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <!-- 三态列表模式：默认（灰）/ 仅有 Mod（红）/ 全部含隐藏（蓝） -->
-              
+                <!-- 两态列表模式：仅有 Mod（红）/ 全部含隐藏（蓝） -->
+
                 <RadioButton GroupName="CharacterListMode"
                              Style="{StaticResource ViewDotRadioStyle}"
                              Background="{StaticResource ThemeAccentBrush}"
                              IsChecked="{Binding IsWithModsListMode, Mode=TwoWay}"
                              ToolTip="仅显示有 Mod 的角色（不包含隐藏角色）" />
-                <RadioButton GroupName="CharacterListMode"
-                             Style="{StaticResource ViewDotRadioStyle}"
-                             Background="{StaticResource ThemeMutedTextBrush}"
-                             IsChecked="{Binding IsDefaultListMode, Mode=TwoWay}"
-                             ToolTip="默认列表（不包含隐藏角色）" />  
                 <RadioButton GroupName="CharacterListMode"
                              Style="{StaticResource ViewDotRadioStyle}"
                              Background="{StaticResource ThemeInfoBrush}"

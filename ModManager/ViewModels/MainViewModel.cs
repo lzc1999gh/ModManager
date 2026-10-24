@@ -251,8 +251,8 @@ namespace ModManager.ViewModels
             }
         }
 
-        // 角色列表显示范围：默认（不含隐藏）/ 仅有 Mod / 全部（含隐藏）
-        private CharacterListMode _listMode = CharacterListMode.Default;
+        // 角色列表显示范围：仅有 Mod / 全部（含隐藏）
+        private CharacterListMode _listMode = CharacterListMode.WithMods;
         public CharacterListMode ListMode
         {
             get => _listMode;
@@ -261,20 +261,13 @@ namespace ModManager.ViewModels
                 if (_listMode == value) return;
                 _listMode = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(IsDefaultListMode));
                 OnPropertyChanged(nameof(IsWithModsListMode));
                 OnPropertyChanged(nameof(IsAllListMode));
                 RefreshCharactersView();
             }
         }
 
-        // 以下三个属性供右上角三个圆点按钮双向绑定（RadioButton 天然互斥）
-        public bool IsDefaultListMode
-        {
-            get => _listMode == CharacterListMode.Default;
-            set { if (value) ListMode = CharacterListMode.Default; }
-        }
-
+        // 以下两个属性供右上角两个圆点按钮双向绑定（RadioButton 天然互斥）
         public bool IsWithModsListMode
         {
             get => _listMode == CharacterListMode.WithMods;

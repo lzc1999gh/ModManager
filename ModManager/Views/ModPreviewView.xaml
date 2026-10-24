@@ -84,11 +84,11 @@
                 Background="{StaticResource ThemeSurfaceAltBrush}">
             <Grid x:Name="PreviewArea" Background="Transparent">
 
-                <!-- 预览图 -->
+                <!-- 预览图：等比缩放到最大完整可见（不裁剪、不变形，比例不合时留白） -->
                 <Image Source="{Binding SelectedMod.CurrentPreviewPath, Converter={StaticResource ImagePathToImageSource}}"
                        Stretch="Uniform"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center" />
+                       HorizontalAlignment="Stretch"
+                       VerticalAlignment="Stretch" />
 
                 <!-- 空状态提示 -->
                 <TextBlock Text="暂无预览图 · 右键添加"
