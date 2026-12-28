@@ -33,7 +33,6 @@ namespace ModManager.ViewModels
         private readonly CharacterInfoSyncService _characterInfoSyncService = new();
         private readonly IDialogService _dialogs = new DialogService();
 
-        private readonly Dictionary<string, string?> _sourcesByModPath = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, List<Character>> _charactersByGame = new(StringComparer.OrdinalIgnoreCase);
         // 列表末尾的“新增角色”占位项，始终保持在角色列表最后一位
         private readonly Character _addPlaceholder;
@@ -185,6 +184,7 @@ namespace ModManager.ViewModels
         public ICommand SelectIniFileCommand { get; private set; } = null!;
         public ICommand OpenModFolderCommand { get; private set; } = null!;
         public ICommand AddCharacterCommand { get; private set; } = null!;
+        public ICommand DeleteCharacterCommand { get; private set; } = null!;
         public ICommand SyncCharacterInfoCommand { get; private set; } = null!;
         public ICommand AddCharacterIconCommand { get; private set; } = null!;
         public ICommand RenameCharacterCommand { get; private set; } = null!;
@@ -225,6 +225,10 @@ namespace ModManager.ViewModels
             RenameCharacterCommand = new RelayCommand(p =>
             {
                 if (p is Character character) RenameCharacter(character);
+            }, p => p is Character character && !character.IsAddPlaceholder);
+            DeleteCharacterCommand = new RelayCommand(p =>
+            {
+                if (p is Character character) DeleteCharacter(character);
             }, p => p is Character character && !character.IsAddPlaceholder);
             EditGameCommand = new RelayCommand(p =>
             {
@@ -917,6 +921,44 @@ namespace ModManager.ViewModels
         }
 
         /// <summary>
+        /// 从角色列表删除角色：只删除 CharacterInfo.json 与 state.json 中的角色信息，
+        /// 不删除磁盘上的角色 Mod 目录、头像或 Persist 快照。
+        /// 若角色下存在 Mod，需经过第二次明确确认，避免误删后找不到 Mod。
+        /// </summary>
+        public void DeleteCharacter(Character character)
+        {
+            if (character == null || character.IsAddPlaceholder || SelectedGame == null) return;
+
+            if (!_dialogs.Confirm(
+                $"确定要从角色列表中删除“{character.Name}”吗？\n\n"
+                + "此操作只删除管理器中的角色信息和状态，不会删除磁盘上的角色 Mod 目录或头像。",
+                "删除角色")) return;
+
+            var modCount = character.Mods?.Count ?? 0;
+            if (modCount > 0 && !_dialogs.Confirm(
+                $"角色“{character.Name}”下还有 {modCount} 个 Mod。\n\n"
+                + "删除角色后，这些 Mod 文件仍会保留在 Mods 根目录，但不再显示在列表中；"
+                + "Persist 快照也会保留，重新添加同名角色后可继续使用。\n\n"
+                + "确定仍要删除该角色吗？",
+                "删除角色（存在 Mod）")) return;
+
+            var remainingInfos = Characters
+                .Where(item => !item.IsAddPlaceholder && !ReferenceEquals(item, character))
+                .Select(item => new CharacterInfo { Id = item.Id, Name = item.Name })
+                .ToList();
+            if (!_characterService.SaveInfoFile(SelectedGame, remainingInfos)) return;
+
+            Characters.Remove(character);
+            if (ReferenceEquals(SelectedCharacter, character))
+            {
+                SelectedCharacter = Characters.FirstOrDefault(item => !item.IsAddPlaceholder && !item.IsHidden)
+                    ?? Characters.FirstOrDefault(item => !item.IsAddPlaceholder);
+            }
+            RefreshCharactersView();
+            SaveCurrentGameState();
+        }
+
+        /// <summary>
         /// 隐藏 / 取消隐藏角色。隐藏只是显示层的开关：不删除角色信息、
         /// 不移动 Mod 目录、不影响 persist 状态，随时可在“全部列表”里取消隐藏。
         /// </summary>
@@ -957,11 +999,6 @@ namespace ModManager.ViewModels
                 if (!string.IsNullOrWhiteSpace(oldModPath)
                     && !string.Equals(oldModPath, mod.FilePath, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (_sourcesByModPath.TryGetValue(oldModPath, out var source))
-                    {
-                        _sourcesByModPath.Remove(oldModPath);
-                        _sourcesByModPath[mod.FilePath!] = source;
-                    }
                     _gimiPersistService.MovePersistState(SelectedGame!, oldModPath, mod.FilePath!);
                 }
             }
@@ -997,48 +1034,73 @@ namespace ModManager.ViewModels
             IsSyncingCharacterInfo = true;
             try
             {
-                var remoteCharacters = await _characterInfoSyncService.FetchCharacterInfosAsync(game);
+                var remoteCharacters = await _characterInfoSyncService.FetchCharacterInfosAsync(game)
+                    .ConfigureAwait(true);
                 var currentInfos = _characterService.ReadInfoFile(game);
                 var existingNames = new HashSet<string>(
                     currentInfos.Select(info => info.Name.Trim()),
                     StringComparer.OrdinalIgnoreCase);
-                var addedCount = 0;
-
                 var iconDirectory = _characterService.GetIconDirectory(game);
                 var iconIndex = new CharacterService.IconIndex(iconDirectory);
-                var avatarFailureCount = 0;
-                foreach (var remoteCharacter in remoteCharacters)
+
+                // 先计算差异并预览确认，确认前不下载头像、不写 CharacterInfo.json
+                var pendingNew = new List<CharacterInfoSyncService.SyncedCharacterInfo>();
+                var pendingIcons = new List<CharacterInfoSyncService.SyncedCharacterInfo>();
+                foreach (var remote in remoteCharacters)
                 {
-                    if (string.IsNullOrWhiteSpace(remoteCharacter.ImageUrl))
+                    if (string.IsNullOrWhiteSpace(remote.Name)) continue;
+                    var name = remote.Name.Trim();
+                    var hasUrl = !string.IsNullOrWhiteSpace(remote.ImageUrl);
+
+                    if (!existingNames.Contains(name))
+                        pendingNew.Add(remote);
+                    else if (hasUrl && _characterService.FindIcon(game, name, iconIndex) == null)
+                        pendingIcons.Add(remote);
+                }
+
+                if (pendingNew.Count == 0 && pendingIcons.Count == 0)
+                {
+                    _dialogs.ShowInformation($"图鉴已是最新。\n图鉴角色：{remoteCharacters.Count} 个", "同步角色");
+                    return;
+                }
+
+                var preview = new SyncPreview
+                {
+                    RemoteCount = remoteCharacters.Count,
+                    NewCharacters = pendingNew.Select(item => item.Name.Trim()).ToList(),
+                    MissingAvatarCharacters = pendingIcons.Select(item => item.Name.Trim()).ToList(),
+                    MissingAvatarUrlCount = pendingNew.Count(item => string.IsNullOrWhiteSpace(item.ImageUrl))
+                };
+                if (!_dialogs.ConfirmSyncPreview(preview, "图鉴同步预览")) return;
+
+                var avatarFailureCount = 0;
+                foreach (var remote in pendingNew.Concat(pendingIcons))
+                {
+                    if (string.IsNullOrWhiteSpace(remote.ImageUrl)) continue;
+                    try
                     {
+                        await _characterInfoSyncService.DownloadAvatarAsync(
+                            remote.ImageUrl,
+                            Path.Combine(iconDirectory, remote.Name.Trim() + ".png"))
+                            .ConfigureAwait(true);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[Sync] Avatar download failed for '{remote.Name}': {ex}");
                         avatarFailureCount++;
-                        if (!existingNames.Add(remoteCharacter.Name)) continue;
                     }
-                    else if (!existingNames.Add(remoteCharacter.Name))
-                    {
-                        if (_characterService.FindIcon(game, remoteCharacter.Name, iconIndex) != null) continue;
-                    }
+                }
 
-                    if (!string.IsNullOrWhiteSpace(remoteCharacter.ImageUrl))
-                    {
-                        try
-                        {
-                            await _characterInfoSyncService.DownloadAvatarAsync(
-                                remoteCharacter.ImageUrl,
-                                Path.Combine(iconDirectory, remoteCharacter.Name + ".png"));
-                        }
-                        catch (Exception ex)
-                        {
-                            Debug.WriteLine($"[Sync] Avatar download failed for '{remoteCharacter.Name}': {ex}");
-                            avatarFailureCount++;
-                        }
-                    }
-
-                    if (currentInfos.All(info => !string.Equals(info.Name, remoteCharacter.Name, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        currentInfos.Add(new CharacterInfo { Id = Guid.NewGuid().ToString(), Name = remoteCharacter.Name });
-                        addedCount++;
-                    }
+                var existingInfoNames = new HashSet<string>(
+                    currentInfos.Select(info => info.Name.Trim()),
+                    StringComparer.OrdinalIgnoreCase);
+                var addedCount = 0;
+                foreach (var remote in pendingNew)
+                {
+                    var name = remote.Name.Trim();
+                    if (!existingInfoNames.Add(name)) continue;
+                    currentInfos.Add(new CharacterInfo { Id = Guid.NewGuid().ToString(), Name = name });
+                    addedCount++;
                 }
 
                 if (addedCount > 0 && !_characterService.SaveInfoFile(game, currentInfos)) return;
@@ -1051,7 +1113,9 @@ namespace ModManager.ViewModels
 
                 _dialogs.ShowInformation(
                     $"同步完成。\n图鉴角色：{remoteCharacters.Count} 个\n新增角色：{addedCount} 个\n"
-                    + (avatarFailureCount == 0 ? "头像已保存。" : $"头像下载失败：{avatarFailureCount} 个。"),
+                    + (avatarFailureCount + preview.MissingAvatarUrlCount == 0
+                        ? "头像已保存。"
+                        : $"未获取头像：{avatarFailureCount + preview.MissingAvatarUrlCount} 个。"),
                     "同步角色");
             }
             catch (TaskCanceledException)
@@ -1110,9 +1174,63 @@ namespace ModManager.ViewModels
             if (string.IsNullOrEmpty(rootPath) || !Directory.Exists(rootPath)) return;
             if (SelectedGame != null) SelectedGame.ModsRootPath = rootPath;
             OnPropertyChanged(nameof(ModsRootPath));
-            foreach (var character in Characters) character.Mods.Clear();
 
-            _modService.ScanInto(rootPath, Characters, ApplySavedSource);
+            // 扫描前保留每个角色已保存的 Mod 顺序、Id、来源与预览索引（按相对 ModsRoot 的路径匹配）。
+            var savedByCharacter = new Dictionary<Character, (Dictionary<string, Mod> ByKey, List<string> Order)>();
+            foreach (var character in Characters)
+            {
+                if (character.IsAddPlaceholder) continue;
+                var byKey = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+                var order = new List<string>();
+                foreach (var saved in character.Mods)
+                {
+                    var key = ModPathHelper.NormalizeKey(rootPath, saved.FilePath);
+                    if (string.IsNullOrEmpty(key) || byKey.ContainsKey(key)) continue;
+                    byKey[key] = saved;
+                    order.Add(key);
+                }
+                savedByCharacter[character] = (byKey, order);
+                character.Mods.Clear();
+            }
+
+            _modService.ScanInto(rootPath, Characters);
+
+            // 按已保存顺序重排扫描结果，新增 Mod 追加到末尾；磁盘上已消失的 Mod 自然丢弃。
+            foreach (var character in Characters)
+            {
+                if (character.IsAddPlaceholder) continue;
+                if (!savedByCharacter.TryGetValue(character, out var saved)) continue;
+
+                var scanned = character.Mods.ToList();
+                var scannedByKey = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+                foreach (var mod in scanned)
+                {
+                    var key = ModPathHelper.NormalizeKey(rootPath, mod.FilePath);
+                    if (string.IsNullOrEmpty(key)) continue;
+                    scannedByKey[key] = mod;
+                    if (saved.ByKey.TryGetValue(key, out var old))
+                    {
+                        mod.Id = old.Id;
+                        mod.Source = old.Source;
+                        mod.CurrentPreviewIndex = old.CurrentPreviewIndex;
+                        mod.IniFilePath = ModPathHelper.FromRelative(rootPath, ModPathHelper.ToRelative(rootPath, old.IniFilePath));
+                    }
+                }
+
+                character.Mods.Clear();
+                var restored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var key in saved.Order)
+                {
+                    if (!scannedByKey.TryGetValue(key, out var mod)) continue;
+                    character.Mods.Add(mod);
+                    restored.Add(key);
+                }
+                foreach (var mod in scanned)
+                {
+                    var key = ModPathHelper.NormalizeKey(rootPath, mod.FilePath);
+                    if (!restored.Contains(key)) character.Mods.Add(mod);
+                }
+            }
 
             SelectedCharacter ??= Characters.FirstOrDefault();
             SelectedMod = SelectedCharacter?.Mods.FirstOrDefault(m => m.Enabled) ?? SelectedCharacter?.Mods.FirstOrDefault();
@@ -1188,8 +1306,6 @@ namespace ModManager.ViewModels
             {
                 var newPath = _modService.Rename(mod, requestedName!);
                 _gimiPersistService.MovePersistState(SelectedGame!, oldPath!, newPath);
-                _sourcesByModPath.Remove(oldPath!);
-                _sourcesByModPath[newPath] = mod.Source;
                 SaveCurrentGameState();
             }
             catch (Exception ex)
@@ -1214,7 +1330,6 @@ namespace ModManager.ViewModels
             {
                 _modService.DeleteFiles(mod);
                 _gimiPersistService.RemovePersistState(SelectedGame!, mod);
-                _sourcesByModPath.Remove(mod.FilePath);
                 character.Mods.Remove(mod);
                 SelectedMod = character.Mods.FirstOrDefault(m => m.Enabled) ?? character.Mods.FirstOrDefault();
                 SaveCurrentGameState();
@@ -1232,11 +1347,7 @@ namespace ModManager.ViewModels
 
             var issues = new List<string>();
             var imported = _modService.Import(paths, target, SelectedGame!.ModsRootPath!, ConfirmOverwrite, issues.Add);
-            foreach (var mod in imported)
-            {
-                ApplySavedSource(mod);
-                target.Mods.Add(mod);
-            }
+            foreach (var mod in imported) target.Mods.Add(mod);
             SaveCurrentGameState();
 
             if (issues.Count > 0)
@@ -1258,14 +1369,7 @@ namespace ModManager.ViewModels
         public void SaveModSource(Mod mod)
         {
             if (mod == null || string.IsNullOrWhiteSpace(mod.FilePath)) return;
-            _sourcesByModPath[mod.FilePath] = mod.Source;
             SaveCurrentGameState();
-        }
-
-        private void ApplySavedSource(Mod mod)
-        {
-            if (mod == null || string.IsNullOrWhiteSpace(mod.FilePath)) return;
-            if (_sourcesByModPath.TryGetValue(mod.FilePath, out var source)) mod.Source = source;
         }
 
         // =========================================================
@@ -1439,14 +1543,6 @@ namespace ModManager.ViewModels
             foreach (var game in Games)
             {
                 var characters = _stateStore.Load(game);
-                foreach (var character in characters)
-                {
-                    foreach (var mod in character.Mods)
-                    {
-                        if (!string.IsNullOrWhiteSpace(mod.FilePath))
-                            _sourcesByModPath[mod.FilePath!] = mod.Source;
-                    }
-                }
                 _charactersByGame[StateStore.GetGameKey(game)] = characters;
             }
 

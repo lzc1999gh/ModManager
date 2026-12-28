@@ -203,6 +203,13 @@
                             <TextBlock Text="当前游戏" FontSize="11"
                                        Foreground="{StaticResource ThemeFaintTextBrush}" />
                         </StackPanel>
+
+                        <Button Command="{Binding SyncCharacterInfoCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Height="28" MinWidth="0" Padding="12,0" Margin="14,0,0,0"
+                                VerticalAlignment="Center"
+                                ToolTip="从官方图鉴同步角色信息（同步前可预览变更）"
+                                Content="同步" />
                     </StackPanel>
 
                     <!-- Mods 根目录 -->

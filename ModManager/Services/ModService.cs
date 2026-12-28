@@ -21,9 +21,9 @@ namespace ModManager.Services
 
         /// <summary>
         /// 扫描 Mod 根目录，把每个角色文件夹下的 Mod 填充进对应角色对象。
-        /// applySavedSource 用于回填持久化的来源信息。
+        /// 目录与文件按名称排序，保证磁盘枚举顺序稳定；Saved 顺序/Id/来源由 ViewModel 在扫描后回填。
         /// </summary>
-        public void ScanInto(string rootPath, IEnumerable<Character> characters, Action<Mod>? applySavedSource = null)
+        public void ScanInto(string rootPath, IEnumerable<Character> characters)
         {
             if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath)) return;
             // 名字 → 角色 的字典匹配，替代对每个角色目录的线性查找
@@ -34,40 +34,48 @@ namespace ModManager.Services
                     characterMap[character.Name] = character;
             }
 
-            foreach (var characterDir in Directory.GetDirectories(rootPath))
+            foreach (var characterDir in Directory.GetDirectories(rootPath)
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
             {
                 var folderName = Path.GetFileName(characterDir);
                 if (!characterMap.TryGetValue(folderName, out var character)) continue;
 
-                foreach (var modDir in Directory.GetDirectories(characterDir))
+                try
                 {
-                    var rawName = Path.GetFileName(modDir);
-                    var mod = new Mod
+                    foreach (var modDir in Directory.GetDirectories(characterDir)
+                        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
                     {
-                        Id = Guid.NewGuid().ToString(),
-                        Name = ModNaming.ToDisplayName(rawName),
-                        FilePath = modDir,
-                        Enabled = !ModNaming.IsDisabled(rawName)
-                    };
-                    foreach (var previewPath in _previews.FindPreviews(mod)) mod.PreviewPaths.Add(previewPath);
-                    applySavedSource?.Invoke(mod);
-                    character.Mods.Add(mod);
-                }
+                        var rawName = Path.GetFileName(modDir);
+                        var mod = new Mod
+                        {
+                            Id = Guid.NewGuid().ToString(),
+                            Name = ModNaming.ToDisplayName(rawName),
+                            FilePath = modDir,
+                            Enabled = !ModNaming.IsDisabled(rawName)
+                        };
+                        foreach (var previewPath in _previews.FindPreviews(mod)) mod.PreviewPaths.Add(previewPath);
+                        character.Mods.Add(mod);
+                    }
 
-                foreach (var modFile in Directory.GetFiles(characterDir))
-                {
-                    var rawName = Path.GetFileName(modFile);
-                    var mod = new Mod
+                    foreach (var modFile in Directory.GetFiles(characterDir)
+                        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
                     {
-                        Id = Guid.NewGuid().ToString(),
-                        Name = ModNaming.ToDisplayName(rawName),
-                        FilePath = modFile,
-                        Size = new FileInfo(modFile).Length,
-                        Enabled = !ModNaming.IsDisabled(rawName)
-                    };
-                    foreach (var previewPath in _previews.FindPreviews(mod)) mod.PreviewPaths.Add(previewPath);
-                    applySavedSource?.Invoke(mod);
-                    character.Mods.Add(mod);
+                        var rawName = Path.GetFileName(modFile);
+                        var mod = new Mod
+                        {
+                            Id = Guid.NewGuid().ToString(),
+                            Name = ModNaming.ToDisplayName(rawName),
+                            FilePath = modFile,
+                            Size = new FileInfo(modFile).Length,
+                            Enabled = !ModNaming.IsDisabled(rawName)
+                        };
+                        foreach (var previewPath in _previews.FindPreviews(mod)) mod.PreviewPaths.Add(previewPath);
+                        character.Mods.Add(mod);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[Mods] Failed scanning character directory '{characterDir}': {ex.Message}");
                 }
             }
         }

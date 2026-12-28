@@ -26,7 +26,8 @@ namespace ModManager.Services
 
             try
             {
-                var snapshot = JsonSerializer.Deserialize<GameStateSnapshot>(File.ReadAllText(stateFile), JsonDefaults.Options);
+                var snapshot = JsonSerializer.Deserialize<GameStateSnapshot>(
+                    File.ReadAllText(stateFile), CreateOptions(game));
                 var characters = snapshot?.Characters ?? new List<Character>();
                 foreach (var character in characters)
                 {
@@ -53,7 +54,14 @@ namespace ModManager.Services
             };
             var stateFile = AppDataPaths.GetGameStateFilePath(gameKey);
             Directory.CreateDirectory(Path.GetDirectoryName(stateFile) ?? AppDataPaths.GetGameDirectory(gameKey));
-            File.WriteAllText(stateFile, JsonSerializer.Serialize(snapshot, JsonDefaults.Options));
+            File.WriteAllText(stateFile, JsonSerializer.Serialize(snapshot, CreateOptions(game)));
+        }
+
+        private static JsonSerializerOptions CreateOptions(Game game)
+        {
+            var options = new JsonSerializerOptions(JsonDefaults.Options);
+            options.Converters.Add(new ModStateConverter(game?.ModsRootPath));
+            return options;
         }
 
         /// <summary>游戏的唯一键：优先 Id，其次 Name。</summary>

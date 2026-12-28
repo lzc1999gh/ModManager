@@ -1,0 +1,105 @@
+<Window x:Class="ModManager.Views.SyncPreviewDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="图鉴同步预览"
+        Width="520" MinHeight="280" MaxHeight="620" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"
+        Icon="pack://siteoforigin:,,,/Resources/Icons/modManage.png"
+        Background="{StaticResource ThemeBgBrush}"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
+        Foreground="{StaticResource ThemeTextBrush}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
+
+    <Border Style="{StaticResource CardStyle}" Margin="16" Padding="20,18">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- 标题 -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Style="{StaticResource SectionAccentBarStyle}" />
+                <TextBlock x:Name="TitleText" Style="{StaticResource SectionTitleStyle}" Text="图鉴同步预览" />
+            </StackPanel>
+
+            <!-- 摘要 -->
+            <TextBlock x:Name="SummaryText" Grid.Row="1" Margin="0,10,0,0"
+                       FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                       Foreground="{StaticResource ThemeMutedTextBrush}" />
+
+            <!-- 待新增角色 -->
+            <StackPanel x:Name="NewSection" Grid.Row="2" Margin="0,14,0,0">
+                <TextBlock x:Name="NewSectionTitle" FontSize="12.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource ThemeAccentBrush}" Margin="0,0,0,6" />
+                <Border Background="{StaticResource ThemeSurfaceAltBrush}"
+                        BorderBrush="{StaticResource ThemeBorderBrush}" BorderThickness="1"
+                        CornerRadius="8" Padding="8">
+                    <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="NewItems">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource ThemeAccentSoftBrush}"
+                                            BorderBrush="{StaticResource ThemeAccentSoftBorderBrush}"
+                                            BorderThickness="1" CornerRadius="6"
+                                            Padding="8,3" Margin="3">
+                                        <TextBlock Text="{Binding}" FontSize="12"
+                                                   Foreground="{StaticResource ThemeAccentBrush}" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
+
+            <!-- 待补全头像的已有角色 -->
+            <StackPanel x:Name="IconSection" Grid.Row="3" Margin="0,12,0,0">
+                <TextBlock x:Name="IconSectionTitle" FontSize="12.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource ThemeInfoBrush}" Margin="0,0,0,6" />
+                <Border Background="{StaticResource ThemeSurfaceAltBrush}"
+                        BorderBrush="{StaticResource ThemeBorderBrush}" BorderThickness="1"
+                        CornerRadius="8" Padding="8">
+                    <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="IconItems">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource ThemeSurfaceBrush}"
+                                            BorderBrush="{StaticResource ThemeBorderBrush}"
+                                            BorderThickness="1" CornerRadius="6"
+                                            Padding="8,3" Margin="3">
+                                        <TextBlock Text="{Binding}" FontSize="12"
+                                                   Foreground="{StaticResource ThemeMutedTextBrush}" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="取消" Width="84"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        IsCancel="True" Click="Cancel_Click" />
+                <Button x:Name="ConfirmButton" Content="确认同步" Width="96" Margin="10,0,0,0"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        IsDefault="True" Click="Confirm_Click" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

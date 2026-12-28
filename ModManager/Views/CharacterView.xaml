@@ -41,12 +41,6 @@
                              Background="{StaticResource ThemeInfoBrush}"
                              IsChecked="{Binding IsAllListMode, Mode=TwoWay}"
                              ToolTip="全部列表（包含隐藏角色）" />
-
-                <Button Command="{Binding SyncCharacterInfoCommand}"
-                        Style="{StaticResource SecondaryButtonStyle}"
-                        Height="28" MinWidth="0" Padding="12,0" Margin="8,0,0,0"
-                        ToolTip="从官方图鉴同步角色信息"
-                        Content="同步" />
             </StackPanel>
         </Grid>
 
@@ -155,6 +149,9 @@
                                             <MenuItem Header="修改角色名" Click="RenameCharacter_Click" />
                                             <Separator />
                                             <MenuItem Header="{Binding HiddenActionText}" Click="ToggleCharacterHidden_Click" />
+                                            <Separator />
+                                            <MenuItem Header="删除角色" Click="DeleteCharacter_Click"
+                                                      Foreground="{StaticResource ThemeAccentBrush}" />
                                         </ContextMenu>
                                     </Border.ContextMenu>
 
