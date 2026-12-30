@@ -255,49 +255,20 @@ namespace ModManager.ViewModels
             }
         }
 
-        // 角色列表显示范围：仅有 Mod / 全部（含隐藏）
-        private CharacterListMode _listMode = CharacterListMode.WithMods;
-        public CharacterListMode ListMode
-        {
-            get => _listMode;
-            set
-            {
-                if (_listMode == value) return;
-                _listMode = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(IsWithModsListMode));
-                OnPropertyChanged(nameof(IsAllListMode));
-                RefreshCharactersView();
-            }
-        }
-
-        // 以下两个属性供右上角两个圆点按钮双向绑定（RadioButton 天然互斥）
-        public bool IsWithModsListMode
-        {
-            get => _listMode == CharacterListMode.WithMods;
-            set { if (value) ListMode = CharacterListMode.WithMods; }
-        }
-
-        public bool IsAllListMode
-        {
-            get => _listMode == CharacterListMode.All;
-            set { if (value) ListMode = CharacterListMode.All; }
-        }
-
         /// <summary>
-        /// 当前列表模式下实际可见的角色（占位项始终排在最后）。
+        /// 可见角色：仅显示有 Mod 的角色（占位项始终排在最后）。
         /// 用独立集合并以"最小增删"同步，取代 ICollectionView.Refresh()：
-        /// Reset 会让 ListBox 丢弃并重建全部容器（GI 130 个），切换模式时肉眼可见地卡；
+        /// Reset 会让 ListBox 丢弃并重建全部容器（GI 130 个），肉眼可见地卡；
         /// 只增删差异项则通常只有个位数变更。
         /// </summary>
         public ObservableCollection<Character> VisibleCharacters { get; } = new();
 
         private int _visibleCharacterCount;
 
-        /// <summary>当前筛选条件下可见的角色数量（不含“新增角色”占位项）。</summary>
+        /// <summary>当前可见的有 Mod 角色数量（不含“新增角色”占位项）。</summary>
         public int VisibleCharacterCount => _visibleCharacterCount;
 
-        /// <summary>按当前列表模式重算可见角色，并同步数量徽标。</summary>
+        /// <summary>重算可见角色（仅有 Mod），并同步数量徽标。</summary>
         private void RefreshCharactersView()
         {
             var target = Characters.Where(CharacterFilter).ToList();
@@ -370,14 +341,24 @@ namespace ModManager.ViewModels
             PersistCharacterOrder();
         }
 
-        /// <summary>把当前顺序写回 CharacterInfo.json（角色顺序的唯一持久化来源）。</summary>
+        /// <summary>把当前顺序写回 CharacterInfo.json（角色顺序的唯一持久化来源），并保留已删除角色的同步信息。</summary>
         private void PersistCharacterOrder()
         {
             if (SelectedGame == null) return;
-            var infos = Characters
+            var existing = _characterService.ReadInfoFile(SelectedGame);
+            var presentNames = new HashSet<string>(
+                Characters.Where(item => !item.IsAddPlaceholder).Select(item => item.Name),
+                StringComparer.OrdinalIgnoreCase);
+            var ordered = Characters
                 .Where(item => !item.IsAddPlaceholder)
-                .Select(item => new CharacterInfo { Id = item.Id, Name = item.Name });
-            _characterService.SaveInfoFile(SelectedGame, infos, showError: false);
+                .Select(item => new CharacterInfo { Id = item.Id, Name = item.Name })
+                .ToList();
+            // 已删除的角色仍保留在同步信息末尾，避免顺序变更抹去图鉴同步数据
+            foreach (var info in existing)
+            {
+                if (!presentNames.Contains(info.Name)) ordered.Add(info);
+            }
+            _characterService.SaveInfoFile(SelectedGame, ordered, showError: false);
             SaveCurrentGameState();
         }
 
@@ -745,8 +726,8 @@ namespace ModManager.ViewModels
 
             foreach (var character in characters) Characters.Add(character);
             Characters.Add(_addPlaceholder);
-            SelectedCharacter = Characters.FirstOrDefault(character => !character.IsAddPlaceholder);
             RefreshCharactersView();
+            SelectedCharacter = VisibleCharacters.FirstOrDefault(character => !character.IsAddPlaceholder);
         }
 
         public void AddCharacter()
@@ -766,8 +747,10 @@ namespace ModManager.ViewModels
                 _dialogs.ShowWarning("角色名不能为空，也不能包含文件名非法字符。", "新增角色");
                 return;
             }
+            var syncedInfos = _characterService.ReadInfoFile(SelectedGame);
             if (Characters.Any(character => !character.IsAddPlaceholder
-                && string.Equals(character.Name, name, StringComparison.OrdinalIgnoreCase)))
+                && string.Equals(character.Name, name, StringComparison.OrdinalIgnoreCase))
+                || syncedInfos.Any(info => string.Equals(info.Name, name, StringComparison.OrdinalIgnoreCase)))
             {
                 _dialogs.ShowWarning("该角色已经存在。", "新增角色");
                 return;
@@ -780,11 +763,8 @@ namespace ModManager.ViewModels
                 Name = name,
                 IconPath = _characterService.FindIcon(SelectedGame, name)
             };
-            var infos = Characters
-                .Where(item => !item.IsAddPlaceholder)
-                .Select(item => new CharacterInfo { Id = item.Id, Name = item.Name })
-                .Append(new CharacterInfo { Id = character.Id, Name = character.Name });
-            if (!_characterService.SaveInfoFile(SelectedGame, infos)) return;
+            syncedInfos.Add(new CharacterInfo { Id = character.Id, Name = character.Name });
+            if (!_characterService.SaveInfoFile(SelectedGame, syncedInfos)) return;
 
             Characters.Remove(_addPlaceholder);
             Characters.Add(character);
@@ -921,8 +901,8 @@ namespace ModManager.ViewModels
         }
 
         /// <summary>
-        /// 从角色列表删除角色：只删除 CharacterInfo.json 与 state.json 中的角色信息，
-        /// 不删除磁盘上的角色 Mod 目录、头像或 Persist 快照。
+        /// 从角色列表删除角色：只移除当前角色缓存与 state.json 中的记录，
+        /// 保留 CharacterInfo.json 中的图鉴同步信息，以及磁盘上的 Mod 目录、头像和 Persist 快照。
         /// 若角色下存在 Mod，需经过第二次明确确认，避免误删后找不到 Mod。
         /// </summary>
         public void DeleteCharacter(Character character)
@@ -931,51 +911,23 @@ namespace ModManager.ViewModels
 
             if (!_dialogs.Confirm(
                 $"确定要从角色列表中删除“{character.Name}”吗？\n\n"
-                + "此操作只删除管理器中的角色信息和状态，不会删除磁盘上的角色 Mod 目录或头像。",
+                + "此操作不会删除图鉴同步信息（CharacterInfo.json），也不会删除磁盘上的角色 Mod 目录或头像。",
                 "删除角色")) return;
 
             var modCount = character.Mods?.Count ?? 0;
             if (modCount > 0 && !_dialogs.Confirm(
                 $"角色“{character.Name}”下还有 {modCount} 个 Mod。\n\n"
-                + "删除角色后，这些 Mod 文件仍会保留在 Mods 根目录，但不再显示在列表中；"
-                + "Persist 快照也会保留，重新添加同名角色后可继续使用。\n\n"
+                + "删除角色后，这些 Mod 文件、同步信息与 Persist 快照都会保留；"
+                + "若磁盘上仍存在该角色的 Mod 目录，下次启动扫描后角色可能重新出现在列表中。\n\n"
                 + "确定仍要删除该角色吗？",
                 "删除角色（存在 Mod）")) return;
 
-            var remainingInfos = Characters
-                .Where(item => !item.IsAddPlaceholder && !ReferenceEquals(item, character))
-                .Select(item => new CharacterInfo { Id = item.Id, Name = item.Name })
-                .ToList();
-            if (!_characterService.SaveInfoFile(SelectedGame, remainingInfos)) return;
-
             Characters.Remove(character);
+            RefreshCharactersView();
             if (ReferenceEquals(SelectedCharacter, character))
             {
-                SelectedCharacter = Characters.FirstOrDefault(item => !item.IsAddPlaceholder && !item.IsHidden)
-                    ?? Characters.FirstOrDefault(item => !item.IsAddPlaceholder);
+                SelectedCharacter = VisibleCharacters.FirstOrDefault(item => !item.IsAddPlaceholder);
             }
-            RefreshCharactersView();
-            SaveCurrentGameState();
-        }
-
-        /// <summary>
-        /// 隐藏 / 取消隐藏角色。隐藏只是显示层的开关：不删除角色信息、
-        /// 不移动 Mod 目录、不影响 persist 状态，随时可在“全部列表”里取消隐藏。
-        /// </summary>
-        public void ToggleCharacterHidden(Character character)
-        {
-            if (character == null || character.IsAddPlaceholder) return;
-
-            character.IsHidden = !character.IsHidden;
-
-            // 隐藏后该角色会立刻从当前列表消失，若它正被选中则把选中项让给下一个可见角色
-            if (character.IsHidden && ReferenceEquals(SelectedCharacter, character))
-            {
-                SelectedCharacter = Characters.FirstOrDefault(item =>
-                    !item.IsAddPlaceholder && !item.IsHidden);
-            }
-
-            RefreshCharactersView();
             SaveCurrentGameState();
         }
 
@@ -1004,23 +956,13 @@ namespace ModManager.ViewModels
             }
         }
 
-        private bool CharacterFilter(object o)
+        private static bool CharacterFilter(Character character)
         {
-            if (o is not Character character) return true;
-            // 占位项始终放行，保证“新增角色”按钮不被任何筛选模式过滤掉
+            // 占位项始终放行，保证“新增角色”按钮不被过滤掉
             if (character.IsAddPlaceholder) return true;
 
-            // 全部列表：隐藏角色也显示（界面会做淡化标识）
-            if (_listMode == CharacterListMode.All) return true;
-
-            // 隐藏的角色在其余模式下都不出现，也不受“有 Mod”模式影响
-            if (character.IsHidden) return false;
-
-            // 有 Mod 列表：Mods 集合由扫描结果填充，未配置 Mod 根目录时天然为空
-            if (_listMode == CharacterListMode.WithMods)
-                return character.Mods != null && character.Mods.Count > 0;
-
-            return true;
+            // 仅显示有 Mod 的角色；Mods 集合由扫描结果填充，未配置 Mod 根目录时天然为空
+            return character.Mods != null && character.Mods.Count > 0;
         }
 
         // =========================================================
@@ -1212,6 +1154,7 @@ namespace ModManager.ViewModels
                     {
                         mod.Id = old.Id;
                         mod.Source = old.Source;
+                        mod.Version = old.Version;
                         mod.CurrentPreviewIndex = old.CurrentPreviewIndex;
                         mod.IniFilePath = ModPathHelper.FromRelative(rootPath, ModPathHelper.ToRelative(rootPath, old.IniFilePath));
                     }
@@ -1232,10 +1175,10 @@ namespace ModManager.ViewModels
                 }
             }
 
-            SelectedCharacter ??= Characters.FirstOrDefault();
+            RefreshCharactersView();
+            SelectedCharacter ??= VisibleCharacters.FirstOrDefault(character => !character.IsAddPlaceholder);
             SelectedMod = SelectedCharacter?.Mods.FirstOrDefault(m => m.Enabled) ?? SelectedCharacter?.Mods.FirstOrDefault();
             SaveCurrentGameState();
-            RefreshCharactersView();
         }
 
         // =========================================================
@@ -1364,9 +1307,15 @@ namespace ModManager.ViewModels
         }
 
         // =========================================================
-        // Mod Source
+        // Mod Source / Version
         // =========================================================
         public void SaveModSource(Mod mod)
+        {
+            if (mod == null || string.IsNullOrWhiteSpace(mod.FilePath)) return;
+            SaveCurrentGameState();
+        }
+
+        public void SaveModVersion(Mod mod)
         {
             if (mod == null || string.IsNullOrWhiteSpace(mod.FilePath)) return;
             SaveCurrentGameState();

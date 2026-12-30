@@ -36,6 +36,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -44,9 +45,9 @@
 
                     <!-- 名称：双击进入编辑 -->
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="名称" Style="{StaticResource FieldLabelStyle}" />
-                    <Grid Grid.Row="0" Grid.Column="1" Margin="0,0,0,8">
+                    <Grid Grid.Row="0" Grid.Column="1" Margin="0,4,0,4">
                         <Border x:Name="ModNameHost"
-                                CornerRadius="6" Padding="6,4" Background="Transparent" Cursor="IBeam"
+                                CornerRadius="6" Padding="4,4" Background="Transparent" Cursor="IBeam"
                                 MouseLeftButtonDown="ModNameText_MouseLeftButtonDown">
                             <Border.Style>
                                 <Style TargetType="Border">
@@ -86,13 +87,111 @@
                         </TextBox>
                     </Grid>
 
-                    <!-- 来源 -->
+                    <!-- 来源：双击进入编辑，空值显示“无” -->
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="来源" Style="{StaticResource FieldLabelStyle}" />
-                    <TextBox Grid.Row="1" Grid.Column="1"
-                             ToolTip="可填写 Mod 下载链接、作者或来源平台"
-                             TextChanged="SourceTextBox_TextChanged"
-                             Text="{Binding SelectedMod.Source, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             FontSize="12.5" />
+                    <Grid Grid.Row="1" Grid.Column="1" Margin="0,4,0,4">
+                        <Border CornerRadius="6" Padding="4,4" Background="Transparent" Cursor="IBeam"
+                                MouseLeftButtonDown="SourceText_MouseLeftButtonDown">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource ThemeHoverBrush}" />
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding SelectedMod.IsEditingSource}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding SelectedMod.SourceDisplay}"
+                                       ToolTip="双击修改来源"
+                                       FontSize="10"
+                                       TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedMod.SourceDisplay}" Value="无">
+                                                <Setter Property="Foreground" Value="{StaticResource ThemeFaintTextBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Border>
+
+                        <TextBox x:Name="SourceEditor"
+                                 Text="{Binding SelectedMod.Source, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="可填写Mod下载链接、作者或来源平台"
+                                 LostKeyboardFocus="SourceEditor_LostKeyboardFocus"
+                                 KeyDown="FieldEditor_KeyDown"
+                                 FontSize="10">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedMod.IsEditingSource}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                    </Grid>
+
+                    <!-- 版本：双击进入编辑，空值显示“无” -->
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Ver" Style="{StaticResource FieldLabelStyle}" />
+                    <Grid Grid.Row="2" Grid.Column="1" Margin="0,4,0,4">
+                        <Border CornerRadius="6" Padding="4,4" Background="Transparent" Cursor="IBeam"
+                                MouseLeftButtonDown="VersionText_MouseLeftButtonDown">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource ThemeHoverBrush}" />
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding SelectedMod.IsEditingVersion}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding SelectedMod.VersionDisplay}"
+                                       ToolTip="双击修改版本"
+                                       FontSize="10"
+                                       TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedMod.VersionDisplay}" Value="无">
+                                                <Setter Property="Foreground" Value="{StaticResource ThemeFaintTextBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Border>
+
+                        <TextBox x:Name="VersionEditor"
+                                 Text="{Binding SelectedMod.Version, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="可填写Mod版本"
+                                 LostKeyboardFocus="VersionEditor_LostKeyboardFocus"
+                                 KeyDown="FieldEditor_KeyDown"
+                                 FontSize="10">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedMod.IsEditingVersion}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                    </Grid>
                 </Grid>
 
                 <!-- 操作按钮 -->
@@ -133,8 +232,8 @@
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <ToggleButton Style="{StaticResource SwitchToggleStyle}"
                                       IsChecked="{Binding ShowIniContent, Mode=TwoWay}"
-                                      ToolTip="关闭显示快捷键，开启显示 INI 原文" />
-                        <TextBlock Text="显示 INI 原文" FontSize="12.5" Margin="8,0,0,0"
+                                      ToolTip="关闭显示快捷键，开启显示原文" />
+                        <TextBlock Text="显示ini原文" FontSize="12.5" Margin="8,0,0,0"
                                    VerticalAlignment="Center"
                                    Foreground="{StaticResource ThemeMutedTextBrush}" />
                     </StackPanel>

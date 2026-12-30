@@ -31,6 +31,7 @@ namespace ModManager.Services
                 Name = GetString(element, "Name"),
                 FilePath = Relativize(GetString(element, "FilePath")),
                 Source = GetString(element, "Source"),
+                Version = GetString(element, "Version"),
                 Size = GetInt64(element, "Size"),
                 Enabled = GetBoolean(element, "Enabled", defaultValue: true),
                 CurrentPreviewIndex = GetInt32(element, "CurrentPreviewIndex"),
@@ -72,6 +73,9 @@ namespace ModManager.Services
 
             if (value.Source == null) writer.WriteNull("Source");
             else writer.WriteString("Source", value.Source);
+
+            if (value.Version == null) writer.WriteNull("Version");
+            else writer.WriteString("Version", value.Version);
 
             writer.WriteNumber("CurrentPreviewIndex", value.CurrentPreviewIndex);
 

@@ -65,8 +65,29 @@ namespace ModManager.Models
                 if (_source == value) return;
                 _source = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(SourceDisplay));
             }
         }
+
+        [JsonIgnore]
+        public string SourceDisplay => string.IsNullOrWhiteSpace(Source) ? "无" : Source;
+
+        // 详情中的 Ver 标签内容（如 Mod 适配的游戏版本），随 state.json 持久化
+        private string? _version;
+        public string? Version
+        {
+            get => _version;
+            set
+            {
+                if (_version == value) return;
+                _version = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(VersionDisplay));
+            }
+        }
+
+        [JsonIgnore]
+        public string VersionDisplay => string.IsNullOrWhiteSpace(Version) ? "无" : Version;
 
         private bool _isEditingName;
         [JsonIgnore]
@@ -83,6 +104,32 @@ namespace ModManager.Models
 
         [JsonIgnore]
         public string? OriginalNameDuringEdit { get; set; }
+
+        [JsonIgnore]
+        public bool IsEditingSource
+        {
+            get => _isEditingSource;
+            set
+            {
+                if (_isEditingSource == value) return;
+                _isEditingSource = value;
+                OnPropertyChanged();
+            }
+        }
+        private bool _isEditingSource;
+
+        [JsonIgnore]
+        public bool IsEditingVersion
+        {
+            get => _isEditingVersion;
+            set
+            {
+                if (_isEditingVersion == value) return;
+                _isEditingVersion = value;
+                OnPropertyChanged();
+            }
+        }
+        private bool _isEditingVersion;
 
         // INI 扫描幂等标记：记录上次 Populate 的目录；null 表示尚未扫描过（不随 state.json 持久化）
         [JsonIgnore]

@@ -15,32 +15,12 @@
              标题栏
              ============================================================ -->
         <Grid Grid.Row="0" Height="44">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,0">
                 <Border Style="{StaticResource SectionAccentBarStyle}" />
                 <TextBlock Text="角色" Style="{StaticResource SectionTitleStyle}" />
                 <Border Style="{StaticResource CountBadgeStyle}">
                     <TextBlock Text="{Binding VisibleCharacterCount}" Style="{StaticResource CountBadgeTextStyle}" />
                 </Border>
-            </StackPanel>
-
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <!-- 两态列表模式：仅有 Mod（红）/ 全部含隐藏（蓝） -->
-
-                <RadioButton GroupName="CharacterListMode"
-                             Style="{StaticResource ViewDotRadioStyle}"
-                             Background="{StaticResource ThemeAccentBrush}"
-                             IsChecked="{Binding IsWithModsListMode, Mode=TwoWay}"
-                             ToolTip="仅显示有 Mod 的角色（不包含隐藏角色）" />
-                <RadioButton GroupName="CharacterListMode"
-                             Style="{StaticResource ViewDotRadioStyle}"
-                             Background="{StaticResource ThemeInfoBrush}"
-                             IsChecked="{Binding IsAllListMode, Mode=TwoWay}"
-                             ToolTip="全部列表（包含隐藏角色）" />
             </StackPanel>
         </Grid>
 
@@ -103,17 +83,6 @@
                     <DataTemplate>
                         <StackPanel Width="72" HorizontalAlignment="Center">
 
-                            <!-- 隐藏的角色只在“全部列表”出现，淡化显示以便与正常角色区分 -->
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsHidden}" Value="True">
-                                            <Setter Property="Opacity" Value="0.45" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-
                             <!-- 普通角色项：头像 + 名字（占位项时隐藏） -->
                             <StackPanel>
                                 <StackPanel.Style>
@@ -147,8 +116,6 @@
                                         <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                             <MenuItem Header="修改头像" Click="ChangeCharacterIcon_Click" />
                                             <MenuItem Header="修改角色名" Click="RenameCharacter_Click" />
-                                            <Separator />
-                                            <MenuItem Header="{Binding HiddenActionText}" Click="ToggleCharacterHidden_Click" />
                                             <Separator />
                                             <MenuItem Header="删除角色" Click="DeleteCharacter_Click"
                                                       Foreground="{StaticResource ThemeAccentBrush}" />
